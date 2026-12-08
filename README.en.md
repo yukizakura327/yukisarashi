@@ -18,6 +18,9 @@ banding (it is not visible at 100% without correction).*
 
 ![Ceiling and wall at 300% zoom](images/hallway_ceiling_300_labeled.png)
 
+*The fine grain visible in the zoomed images is the dither that prevents
+banding (it is not visible at 100% without correction).*
+
 ## Usage
 
 ```bash
@@ -49,13 +52,12 @@ The standalone scripts are included too: `finish.py` is the broad method,
 
 - `--black` / `--white`: level-correction black/white points (a number, or `auto`). Defaults `0` / `255` (no correction, mottle removal only)
 - `-t` / `--chroma`: strength of chroma cleaning (default 4.5)
-- `-l` / `--luma`: strength of luma cleaning (merge default 1.0)
-- `-r` / `--radius`: window radius for the fine stage (merge default 2)
+- `-l` / `--luma`: strength of luma cleaning (merge default 1.0, fine default 2.0)
+- `-r` / `--radius`: window radius for the fine stage (merge default 2, fine default 3)
 - `-g` / `--grain`: grain strength (default 0 = none; no grain also survives JPEG compression better)
 - `-q` / `--quantize`: finish with a high-quality PNG-8 reduction (uses pngquant if installed, otherwise Pillow; pngquant is not bundled. It is looked up first in the script's folder, then on PATH)
 
 ## What it cannot do / notes
-
 
 - Detailed areas (line art, eyes, faint cheek lines) are protected, so they barely change. This is not a redrawing tool.
 - On pictures that are already very clean, the dither that reconnects gradations may add an extremely slight amount of grain (not visible at 100% zoom).

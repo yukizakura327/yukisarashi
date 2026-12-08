@@ -7,13 +7,13 @@
 # image histogram (0.1% cut at each end); each side is independent. Numbers are manual points;
 # 10/245 and 5/250 are kept as recommended presets.
 # Usage: finish.py <in.png> <out.png> <black|auto> <white|auto> <grain_sigma> <seed> <smooth 0/1>
+import os
 import sys
 import numpy as np
 from PIL import Image, ImageFilter
 
 src, dst = sys.argv[1], sys.argv[2]
-import os as _os
-if _os.path.abspath(src) == _os.path.abspath(dst):
+if os.path.abspath(src) == os.path.abspath(dst):
     sys.exit("error: output path is the same as the input; refusing to overwrite the original")
 black_s = sys.argv[3] if len(sys.argv) > 3 else "0"
 white_s = sys.argv[4] if len(sys.argv) > 4 else "255"
@@ -57,14 +57,13 @@ if smooth:
     except Exception:
         sm = cv2.bilateralFilter(np.clip(f8, 0, 255).astype(np.uint8), d=0,
                                  sigmaColor=4.5, sigmaSpace=45.0).astype(np.float32)
-    a = sm * 257.0  # v3: whole-image gentle bilateral, no mask blend
+    a = sm * 257.0  # whole-image gentle bilateral, no mask blend
 
 # --- monochrome grain, weighted ---
 grain = rng.standard_normal(a.shape[:2]).astype(np.float32) * (sigma * 257.0) * w
 a = a + grain[..., None]
 
 # --- blue-noise dither: tile remapped (order-preserving) to triangular +-1 step ---
-import os
 tile = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "blue_noise_128.npy"))
 r = 2.0 * tile.astype(np.float32) - 1.0
 tri = np.sign(r) * (1.0 - np.sqrt(np.maximum(0.0, 1.0 - np.abs(r))))  # [-1, 1] triangular

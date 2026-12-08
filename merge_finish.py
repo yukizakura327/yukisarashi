@@ -111,16 +111,28 @@ def run(rgb_u8, mode, black=0.0, white=255.0, chroma=4.5, luma=None,
     """Returns float32 RGB (0..255), not yet rounded/dithered, except in
     fine mode, which returns uint8 exactly like freq_clean.py.
     In fine mode the -t/-l/-r/-g options are passed to freq_clean, and
-    --black/--white levels are applied first (freq_clean has no levels)."""
+    --black/--white levels are applied first (freq_clean has no levels).
+    With levels, the fine cleaning runs in float so the 8-bit rounding
+    happens only once, at the very end."""
     a = rgb_u8.astype(np.float32)
     if mode == "fine":
-        if black != 0.0 or white != 255.0:
-            rgb_u8 = np.clip(np.round(_levels_only(a, black, white)), 0, 255).astype(np.uint8)
-        return fc.clean_frequency(rgb_u8,
-                                  radius=3 if radius is None else radius,
-                                  threshold=chroma,
-                                  luma=2.0 if luma is None else luma,
-                                  grain=grain)
+        r = 3 if radius is None else radius
+        l = 2.0 if luma is None else luma
+        if black == 0.0 and white == 255.0:
+            return fc.clean_frequency(rgb_u8, radius=r, threshold=chroma,
+                                      luma=l, grain=grain)
+        a = _levels_only(a, black, white)
+        y, cb, cr = fc.rgb_to_ycbcr(a)
+        y, cb, cr = fc.clean_ycbcr_step(y=y, cb=cb, cr=cr, radius=r,
+                                        chroma_strength=chroma, luma_strength=l)
+        out = np.clip(fc.ycbcr_to_rgb(y, cb, cr), 0.0, 255.0)
+        rng = np.random.default_rng(42)
+        u1 = rng.uniform(-0.5, 0.5, size=(out.shape[0], out.shape[1], 1)).astype(np.float32)
+        u2 = rng.uniform(-0.5, 0.5, size=(out.shape[0], out.shape[1], 1)).astype(np.float32)
+        out = out + (u1 + u2)
+        if grain > 0.0:
+            out = out + rng.normal(0.0, grain, size=(out.shape[0], out.shape[1], 1)).astype(np.float32)
+        return np.clip(np.round(out), 0, 255).astype(np.uint8)
     if mode == "broad":
         return broad_stage(a, black, white)
     if mode == "merge":
@@ -154,6 +166,7 @@ def main() -> int:
     white = "auto" if args.white == "auto" else float(args.white)
     pngquant = fc.find_pngquant() if args.quantize else None
 
+    skipped = 0
     for src in args.inputs:
         src_p = Path(src)
         im = Image.open(src_p)
@@ -181,6 +194,7 @@ def main() -> int:
             dst = src_p.with_name(f"{src_p.stem}_{args.mode}.png")
         if dst.resolve() == src_p.resolve():
             print(f"skip: output would overwrite the input itself: {src_p}")
+            skipped += 1
             continue
 
         out_im = Image.fromarray(rgb_u8, "RGB")
@@ -193,7 +207,7 @@ def main() -> int:
         else:
             out_im.save(dst)
             print(f"{dst}")
-    return 0
+    return 1 if skipped else 0
 
 
 if __name__ == "__main__":
