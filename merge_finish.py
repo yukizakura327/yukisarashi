@@ -169,11 +169,20 @@ def main() -> int:
     skipped = 0
     for src in args.inputs:
         src_p = Path(src)
+        if src_p.is_dir():
+            print(f"エラー: フォルダは処理できません: {src_p}")
+            skipped += 1
+            continue
         if not src_p.is_file():
             print(f"エラー: ファイルが見つかりません: {src_p}")
             skipped += 1
             continue
-        im = Image.open(src_p)
+        try:
+            im = Image.open(src_p)
+        except Exception:
+            print(f"エラー: 画像として開けませんでした: {src_p}")
+            skipped += 1
+            continue
         alpha = None
         if im.mode == "RGBA":
             alpha = np.asarray(im)[..., 3]

@@ -89,7 +89,7 @@ change is almost zero. Measurement script: `benchmark.py`):
 | Krea, sunset | 68% |
 
 The other ten pictures were also measured and all improved (reduced by
-roughly 20–70%, median about 40%).
+roughly 20–60%).
 
 Note: this tool combines existing methods (bilateral filter, guided filter,
 blue-noise dither), tuned for AI illustrations. It is not a new principle.
