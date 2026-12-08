@@ -169,6 +169,10 @@ def main() -> int:
     skipped = 0
     for src in args.inputs:
         src_p = Path(src)
+        if not src_p.is_file():
+            print(f"エラー: ファイルが見つかりません: {src_p}")
+            skipped += 1
+            continue
         im = Image.open(src_p)
         alpha = None
         if im.mode == "RGBA":

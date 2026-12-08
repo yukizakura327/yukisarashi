@@ -1,5 +1,9 @@
 # Void-and-Cluster blue noise tile generator (Ulichney), tileable via FFT
 # periodic blur. Generates blue_noise_128.npy used by finish.py.
+# Note: the shipped blue_noise_128.npy was made with this method
+# (128x128, sigma 1.9) in December 2026, but its exact seed was not
+# recorded, so regenerating gives a different tile with the same
+# properties. The tools only need a blue-noise tile; any seed works.
 # Usage: gen_bluenoise.py <out.npy> <size> <seed>
 import sys
 import numpy as np
