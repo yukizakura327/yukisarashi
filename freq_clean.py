@@ -419,7 +419,8 @@ def main() -> int:
             print(f"[スキップ] 出力先が入力と同じため、上書きを避けて飛ばします: {src}", file=sys.stderr)
             continue
         print(f"[{idx}/{len(tasks)}] {src.name} -> {dst}")
-        process_image(
+        try:
+            process_image(
             src_path=src,
             dst_path=dst,
             radius=args.radius,
@@ -433,7 +434,10 @@ def main() -> int:
             colors=args.colors,
             pngquant_bin=pngquant_bin,
             debug=args.debug,
-        )
+            )
+        except Exception:
+            print(f"[エラー] 画像として開けませんでした: {src}", file=sys.stderr)
+            continue
 
     print("全部完了しました。")
     return 0

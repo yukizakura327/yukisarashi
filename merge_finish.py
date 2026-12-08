@@ -206,7 +206,7 @@ def main() -> int:
         else:
             dst = src_p.with_name(f"{src_p.stem}_{args.mode}.png")
         if dst.resolve() == src_p.resolve():
-            print(f"skip: output would overwrite the input itself: {src_p}")
+            print(f"スキップ: 出力先が入力と同じため、上書きを避けて飛ばします: {src_p}")
             skipped += 1
             continue
 

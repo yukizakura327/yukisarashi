@@ -22,7 +22,17 @@ seed = int(sys.argv[6]) if len(sys.argv) > 6 else 42
 smooth = (sys.argv[7] != "0") if len(sys.argv) > 7 else True
 
 rng = np.random.default_rng(seed)
-img = Image.open(src).convert("RGB")
+if os.path.isdir(src):
+    print(f"エラー: フォルダは処理できません: {src}")
+    sys.exit(1)
+if not os.path.isfile(src):
+    print(f"エラー: ファイルが見つかりません: {src}")
+    sys.exit(1)
+try:
+    img = Image.open(src).convert("RGB")
+except Exception:
+    print(f"エラー: 画像として開けませんでした: {src}")
+    sys.exit(1)
 a = np.asarray(img).astype(np.float32) * 257.0  # 16-bit domain
 
 if black_s == "auto" or white_s == "auto":
