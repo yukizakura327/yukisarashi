@@ -12,9 +12,11 @@ import sys
 import numpy as np
 from PIL import Image, ImageFilter
 
+if len(sys.argv) < 3:
+    sys.exit("使い方: finish.py <入力PNG> <出力PNG> [黒点|auto] [白点|auto] [グレイン量] [シード] [平滑 0/1]")
 src, dst = sys.argv[1], sys.argv[2]
 if os.path.abspath(src) == os.path.abspath(dst):
-    sys.exit("error: output path is the same as the input; refusing to overwrite the original")
+    sys.exit("エラー: 出力先が入力と同じため、上書きを避けて止めます")
 black_s = sys.argv[3] if len(sys.argv) > 3 else "0"
 white_s = sys.argv[4] if len(sys.argv) > 4 else "255"
 sigma = float(sys.argv[5]) if len(sys.argv) > 5 else 0.0

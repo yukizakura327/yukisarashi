@@ -414,6 +414,7 @@ def main() -> int:
         f"処理を開始します。対象: {len(tasks)}枚 "
         f"(clean={'OFF' if args.no_clean else 'ON'}, luma={args.luma}, dither={use_dither}, quantize={q_info})"
     )
+    failed = 0
     for idx, (src, dst) in enumerate(tasks, start=1):
         if dst.resolve() == src.resolve():
             print(f"[スキップ] 出力先が入力と同じため、上書きを避けて飛ばします: {src}", file=sys.stderr)
@@ -437,8 +438,12 @@ def main() -> int:
             )
         except Exception:
             print(f"[エラー] 画像として開けませんでした: {src}", file=sys.stderr)
+            failed += 1
             continue
 
+    if failed:
+        print(f"{failed}件の画像を処理できませんでした。", file=sys.stderr)
+        return 1
     print("全部完了しました。")
     return 0
 
