@@ -1,5 +1,6 @@
-# AIイラストの線画・ハイライト・グラデーションを保ったまま、VAE特有のモヤモヤを消すスクリプトです。
-# オプションで pngquant による高品質な減色ができます（未導入の場合は Pillow で代替）。
+# Removes the haze typical of VAE output from AI illustrations while keeping
+# line art, highlights and gradients intact. Optional high-quality colour
+# reduction with pngquant (falls back to Pillow when it is not installed).
 
 import argparse
 import io
@@ -11,12 +12,12 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, uniform_filter
 
-# 対応する画像の拡張子は定数にまとめておきます。
+# Supported image extensions, kept together as a constant.
 SUPPORTED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
 def find_pngquant() -> Path | None:
-    # スクリプトと同じフォルダにpngquant.exeがないか探し、なければPATHも確認します。
+    # Look for pngquant next to this script first, then on PATH.
     script_dir = Path(__file__).resolve().parent
     for name in ("pngquant.exe", "pngquant"):
         local_bin = script_dir / name
@@ -27,8 +28,9 @@ def find_pngquant() -> Path | None:
 
 
 def make_highfreq_preview(high: np.ndarray, black_pct: float = 49.0, white_pct: float = 51.0) -> np.ndarray:
-    # レベル補正で入力を49〜51に絞ったときと同じ見え方で、高周波成分を確認できるプレビューを作ります。
-    # 真ん中の50%グレー（128）を基準に、わずかな揺らぎを引き伸ばして可視化します。
+    # Build a preview of the high-frequency part, shown the same way as a
+    # levels squeeze to 49-51: centred on 50% grey (128), tiny fluctuations
+    # are stretched until they become visible.
     centered = 128.0 + high
     low_val = 255.0 * (black_pct / 100.0)
     high_val = 255.0 * (white_pct / 100.0)
@@ -37,7 +39,7 @@ def make_highfreq_preview(high: np.ndarray, black_pct: float = 49.0, white_pct: 
 
 
 def rgb_to_ycbcr(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    # RGBを「明るさ（Y）」と「青み・赤みの色差（Cb, Cr）」に分解する変換式です。
+    # Convert RGB into brightness (Y) and the blue/red colour differences (Cb, Cr).
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     y = 0.2990 * r + 0.5870 * g + 0.1140 * b
     cb = -0.168736 * r - 0.331264 * g + 0.5000 * b
@@ -46,7 +48,7 @@ def rgb_to_ycbcr(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def ycbcr_to_rgb(y: np.ndarray, cb: np.ndarray, cr: np.ndarray) -> np.ndarray:
-    # 色差と明るさをRGBに戻す逆変換です。
+    # The inverse conversion, back to RGB.
     r = y + 1.4020 * cr
     g = y - 0.344136 * cb - 0.714136 * cr
     b = y + 1.7720 * cb
@@ -54,7 +56,7 @@ def ycbcr_to_rgb(y: np.ndarray, cb: np.ndarray, cr: np.ndarray) -> np.ndarray:
 
 
 def local_mean_var(ch: np.ndarray, win: int) -> tuple[np.ndarray, np.ndarray]:
-    # ウィンドウ内の平均と分散を計算します。エッジ検出のもとになります。
+    # Local mean and variance inside the window; the basis of edge detection.
     mean = uniform_filter(ch, size=win)
     var = np.maximum(uniform_filter(ch * ch, size=win) - mean * mean, 0.0)
     return mean, var
@@ -68,16 +70,19 @@ def clean_ycbcr_step(
     chroma_strength: float,
     luma_strength: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    # 明るさと色の両方のエッジを見張るので、青いリボンも頬の淡い照れ線もにじみません。
+    # Edges are watched in both brightness and colour, so a blue ribbon or
+    # the faint blush lines on a cheek do not bleed.
     win = max(1, int(radius)) * 2 + 1
     my, vy = local_mean_var(y, win)
     mcb, vcb = local_mean_var(cb, win)
     mcr, vcr = local_mean_var(cr, win)
 
-    # 頬の赤い斜線のような色だけの変化も逃さないよう、色差の分散に重みをつけてエッジ判定します。
+    # Chroma variance is weighted so colour-only changes, like the red diagonal
+    # lines of a blush, are not missed by the edge test.
     v_edge = np.maximum(vy, np.maximum(vcb * 3.0, vcr * 3.0))
 
-    # まずVAE特有の赤・緑・紫のカラーまだら（Cb, Cr）を、エッジを保護しながら滑らかにします。
+    # First smooth the red/green/purple colour mottle typical of VAE output
+    # (Cb, Cr), protecting the edges.
     if chroma_strength > 0.0:
         eps_c = chroma_strength * chroma_strength
         a_c = v_edge / (v_edge + eps_c)
@@ -85,7 +90,7 @@ def clean_ycbcr_step(
         cb = mean_a_c * cb + uniform_filter((1.0 - a_c) * mcb, size=win)
         cr = mean_a_c * cr + uniform_filter((1.0 - a_c) * mcr, size=win)
 
-    # 明るさ側の細かい凹凸も、エッジを守りながら整えます。
+    # Then tidy the fine unevenness on the brightness side, still protecting edges.
     if luma_strength > 0.0:
         eps_y = luma_strength * luma_strength
         a_y = v_edge / (v_edge + eps_y)
@@ -106,7 +111,7 @@ def clean_frequency(
     no_clean: bool = False,
     seed: int = 42,
 ) -> np.ndarray:
-    # 丸め誤差で階調が崩れないよう、float32で計算します。
+    # Compute in float32 so rounding errors do not break the gradations.
     orig = rgb_u8.astype(np.float32)
 
     if no_clean:
@@ -126,18 +131,18 @@ def clean_frequency(
 
     rng = np.random.default_rng(seed)
 
-    # TPDF三角ディザ（幅-1.0〜+1.0）。8bit化の横シマを防ぎます。
+    # TPDF triangular dither (range -1.0 to +1.0); prevents banding on the way back to 8-bit.
     if dither and not no_clean:
         u1 = rng.uniform(-0.5, 0.5, size=(orig.shape[0], orig.shape[1], 1)).astype(np.float32)
         u2 = rng.uniform(-0.5, 0.5, size=(orig.shape[0], orig.shape[1], 1)).astype(np.float32)
         current = current + (u1 + u2)
 
-    # 均一な白黒粒子を足すこともできます。自然な質感を出したいとき用です。
+    # Optional uniform monochrome grain, for a more natural texture.
     if grain > 0.0:
         mono_noise = rng.normal(0.0, grain, size=(orig.shape[0], orig.shape[1], 1)).astype(np.float32)
         current = current + mono_noise
 
-    # 0〜255の8bit画像に丸めて仕上げます。
+    # Round back to an 8-bit image (0-255) to finish.
     return np.clip(np.round(current), 0, 255).astype(np.uint8)
 
 
@@ -147,10 +152,10 @@ def save_quantized_png(
     colors: int,
     pngquant_bin: Path | None,
 ) -> str:
-    # 色数はPNG-8の上限256色までに収めます。
+    # Clamp the colour count to the PNG-8 limit of 256.
     n_colors = max(2, min(256, int(colors)))
 
-    # pngquantが見つかれば、パイプ経由で渡して減色します。
+    # If pngquant is available, pipe the image through it to reduce the colours.
     if pngquant_bin is not None:
         buf = io.BytesIO()
         im.save(buf, format="PNG")
@@ -171,9 +176,10 @@ def save_quantized_png(
         except OSError as exc:
             print(f"  [注意] pngquantの起動に失敗したため Pillow へフォールバックします ({exc})", file=sys.stderr)
 
-    # pngquantが未導入のときは、Pillowの誤差拡散減色へフォールバックします。
+    # Without pngquant, fall back to Pillow's error-diffusion quantisation.
     if im.mode == "RGBA":
-        # 半透明付きのRGBAはFASTOCTREEを使うと、透明部分が崩れずに256色化できます。
+        # For RGBA with translucency, FASTOCTREE reduces to 256 colours without
+        # breaking the transparent parts.
         q_im = im.quantize(
             colors=n_colors,
             method=Image.Quantize.FASTOCTREE,
@@ -204,7 +210,8 @@ def process_image(
     pngquant_bin: Path | None,
     debug: bool,
 ) -> None:
-    # 透過PNGでも透明部分が壊れないよう、アルファチャンネルを先に分けておきます。
+    # Split the alpha channel off first, so the transparent parts of a PNG
+    # are not damaged.
     with Image.open(src_path) as im:
         has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
         if has_alpha:
@@ -243,7 +250,7 @@ def process_image(
     else:
         out_im.save(dst_path, format="PNG", optimize=True)
 
-    # デバッグモードのときは、保存された最終PNGを読み直してレベル49/51相当で比較します。
+    # In debug mode, reload the saved PNG and compare at the 49/51 levels equivalent.
     if debug:
         preview_sigma = 2.0
         before_f = rgb_u8.astype(np.float32)
@@ -255,7 +262,7 @@ def process_image(
 
         prev_before = make_highfreq_preview(before_high)
         prev_after = make_highfreq_preview(after_high)
-        # 真ん中に2pxの境界線を挟んで比較画像を作ります。
+        # Join the two previews with a 2px divider in the middle.
         divider = np.full((prev_before.shape[0], 2, 3), 255, dtype=np.uint8)
         compare = np.concatenate([prev_before, divider, prev_after], axis=1)
         debug_path = dst_path.with_name(f"{dst_path.stem}_highfreq_compare.png")
@@ -264,7 +271,7 @@ def process_image(
 
 
 def collect_targets(inputs: list[str], output_arg: str | None) -> list[tuple[Path, Path]]:
-    # ファイルでもフォルダでも受け取れるよう、入力と出力のペアを解決します。
+    # Resolve input/output pairs, accepting both files and folders.
     tasks: list[tuple[Path, Path]] = []
     out_base = Path(output_arg) if output_arg else None
 
@@ -284,7 +291,7 @@ def collect_targets(inputs: list[str], output_arg: str | None) -> list[tuple[Pat
                 print(f"[スキップ] 非対応の形式です: {p}", file=sys.stderr)
                 continue
             if out_base:
-                # 出力先が単一PNGパスならそのまま使い、フォルダならその中へ保存します。
+                # A single .png output path is used as-is; a folder output goes inside it.
                 if len(inputs) == 1 and out_base.suffix.lower() == ".png":
                     dst = out_base
                 else:
@@ -297,7 +304,7 @@ def collect_targets(inputs: list[str], output_arg: str | None) -> list[tuple[Pat
 
 
 def main() -> int:
-    # コマンドライン引数のパーサーを組み立てます。ヘルプは日本語です。
+    # Build the command-line parser. (The help text itself is in Japanese.)
     parser = argparse.ArgumentParser(
         description="線画・ハイライト・グラデを保ったまま面のVAEノイズを消し、オプションで高品質減色もできるツール"
     )
@@ -388,7 +395,8 @@ def main() -> int:
         print("処理できる画像が見つかりませんでした。", file=sys.stderr)
         return 1
 
-    # 減色オンのときは減色エンジン側の誤差拡散ディザに任せるため、前処理のディザは自動でオフにします。
+    # With quantisation on, the quantiser's own error diffusion does the
+    # dithering, so the pre-dither turns off automatically.
     if args.no_dither:
         use_dither = False
     elif args.dither:
