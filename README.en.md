@@ -18,9 +18,6 @@ banding (it is not visible at 100% without correction).*
 
 ![Ceiling and wall at 300% zoom](images/hallway_ceiling_300_labeled.png)
 
-*The fine grain visible in the zoomed images is the dither that prevents
-banding (it is not visible at 100% without correction).*
-
 ## Usage
 
 ```bash
