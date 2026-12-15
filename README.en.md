@@ -77,6 +77,10 @@ python merge_finish.py input.png --preset strong
 Presets are merge-only. Specifying one with `broad` / `fine` prints a one-line notice and is ignored.
 The recommended order is standard, then strong, then max. With a preset, the output name carries the preset, like `input_merge_strong.png`. Note that max may thin faint shadows and lines slightly.
 
+![strong preset comparison (full view and level-lifted skirt crop)](images/compare_longhair_strong.png)
+
+*A transparent standing illustration processed with strong. At normal view it looks almost unchanged; level-lifting the flat skirt area shows the fine blotches smoothed out. File size went from about 5.4 MB to about 1.3 MB.*
+
 ## Transparent PNGs
 
 For transparent PNGs, stray near-invisible alpha specks (alpha 1-15) floating away from the outline are cleaned up. This addresses AI-generated transparent character art where outline or shadow effects would otherwise pick up the specks.
@@ -87,6 +91,11 @@ For transparent PNGs, stray near-invisible alpha specks (alpha 1-15) floating aw
 
 Pictures with wide soft shadows, glow, or smoke may lose a little of their faintest edges, since those are indistinguishable from specks. Use `off` for such pictures.
 For pictures without alpha, this cleanup does nothing.
+
+
+![Alpha cleanup comparison (with white outline and shadow)](images/compare_twintail_alpha_outline.png)
+
+*With a white outline and shadow added, floating alpha garbage in the margins shows up in the original. After strong + alpha-clean, only the garbage is gone and the fine hair tips remain intact. File size went from about 6.8 MB to about 1.9 MB.*
 
 ## Changes from v0.1
 
